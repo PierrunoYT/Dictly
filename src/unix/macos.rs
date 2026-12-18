@@ -169,8 +169,11 @@ impl Shortcuts {
                         kind,
                         CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
                     ) {
-                        // SAFETY: the port belongs to this live tap.
-                        unsafe { CGEventTapEnable(tap_port.load(Ordering::Acquire), true) };
+                        let port = tap_port.load(Ordering::Acquire);
+                        if !port.is_null() {
+                            // SAFETY: the port belongs to this live tap.
+                            unsafe { CGEventTapEnable(port, true) };
+                        }
                         return CallbackResult::Keep;
                     }
                     let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);

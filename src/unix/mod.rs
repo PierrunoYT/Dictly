@@ -200,10 +200,27 @@ where
     )?)
 }
 
-/// Console dictation; Ctrl+C ends the process.
+/// Console dictation; Ctrl+C or SIGTERM stops cleanly so a paste in progress
+/// can finish restoring the clipboard before the process exits.
 pub fn run(config: Config) -> Result<()> {
     static STOP: AtomicBool = AtomicBool::new(false);
+    extern "C" fn handle_signal(_signal: std::ffi::c_int) {
+        STOP.store(true, Ordering::Release);
+    }
+    const SIGINT: std::ffi::c_int = 2;
+    const SIGTERM: std::ffi::c_int = 15;
+    unsafe extern "C" {
+        fn signal(
+            signum: std::ffi::c_int,
+            handler: extern "C" fn(std::ffi::c_int),
+        ) -> *mut std::ffi::c_void;
+    }
     let _instance = SingleInstance::acquire()?;
     let pipeline = Pipeline::new(config.clone())?;
+    // SAFETY: handle_signal only performs a lock-free atomic store (async-signal-safe).
+    unsafe {
+        signal(SIGINT, handle_signal);
+        signal(SIGTERM, handle_signal);
+    }
     run_controlled(config, pipeline, &STOP, |message| eprintln!("{message}"))
 }
