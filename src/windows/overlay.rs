@@ -31,12 +31,12 @@ use windows_sys::Win32::{
         TRANSPARENT,
     },
     System::LibraryLoader::GetModuleHandleW,
-    UI::HiDpi::GetDpiForWindow,
+    UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
     UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
         HWND_TOPMOST, KillTimer, LWA_ALPHA, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SW_HIDE,
-        SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer,
-        SetWindowPos, ShowWindow, WM_PAINT, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        SWP_NOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer, SetWindowPos,
+        ShowWindow, WM_PAINT, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
         WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     },
 };
@@ -142,17 +142,12 @@ impl Overlay {
                     bottom: 600,
                 }
             };
-            // Move onto the target monitor first so its DPI applies.
-            SetWindowPos(
-                self.0,
-                HWND_TOPMOST,
-                work.left,
-                work.top,
-                0,
-                0,
-                SWP_NOACTIVATE | SWP_NOSIZE,
-            );
-            let dpi = (GetDpiForWindow(self.0) as i32).max(96);
+            let (mut dpi_x, mut dpi_y) = (96u32, 96u32);
+            let dpi = if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) == 0 {
+                (dpi_x as i32).max(96)
+            } else {
+                96
+            };
             let (width, height) = (px(WIDTH, dpi), px(HEIGHT, dpi));
             CONTENT.with(|content| {
                 let mut content = content.borrow_mut();
@@ -173,11 +168,10 @@ impl Overlay {
                 _ => KillTimer(self.0, ANIMATION) as usize,
             };
             // The system owns the region after SetWindowRgn succeeds.
-            SetWindowRgn(
-                self.0,
-                CreateRoundRectRgn(0, 0, width + 1, height + 1, height, height),
-                1,
-            );
+            let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, height, height);
+            if !region.is_null() && SetWindowRgn(self.0, region, 1) == 0 {
+                DeleteObject(region);
+            }
             SetWindowPos(
                 self.0,
                 HWND_TOPMOST,
@@ -248,9 +242,19 @@ unsafe extern "system" fn procedure(
                         return;
                     };
                     let (width, height) = (client.right, client.bottom);
+                    if width <= 0 || height <= 0 {
+                        return;
+                    }
                     let (large_width, large_height) = (width * SUPERSAMPLE, height * SUPERSAMPLE);
                     let memory = CreateCompatibleDC(dc);
+                    if memory.is_null() {
+                        return;
+                    }
                     let bitmap = CreateCompatibleBitmap(dc, large_width, large_height);
+                    if bitmap.is_null() {
+                        DeleteDC(memory);
+                        return;
+                    }
                     let previous = SelectObject(memory, bitmap);
                     let canvas = Canvas {
                         dc: memory,
