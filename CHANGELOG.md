@@ -46,7 +46,7 @@ User-visible changes to Dictly. Versions match `Cargo.toml`. Local build entries
 - Reorganized the README around Windows quick start, features, build instructions, and links to detailed documentation.
 - Documented the difference between the original archive and the local Dictly build, upgrade steps, file-transcription usage, and unchanged configuration behavior.
 - Made the MVP status, API costs, cloud data flow, and unverified Windows desktop behavior explicit.
-- Capture now requests 16 kHz mono when the microphone offers it, falling back to the device default sample rate otherwise. Fallback audio is downmixed to mono without local resampling; provider sample-rate support determines compatibility. Echo cancellation, noise suppression, and auto gain remain at the Windows defaults.
+- Capture now requests 16 kHz mono when the microphone offers it, falling back to the device default sample rate otherwise (downmixed to mono and downsampled when above 16 kHz). Echo cancellation, noise suppression, and auto gain remain at the Windows defaults.
 
 ### Fixed
 
