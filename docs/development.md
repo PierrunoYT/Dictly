@@ -84,7 +84,7 @@ Live dictation was checked end to end on Linux (Xvfb with Openbox, a Tk text win
 
 ## Windows end-to-end harness
 
-`scripts/windows_e2e.py` (Python 3.10+, standard library only) drives a real `dictly.exe run` with synthesized global shortcuts. It uses a local mock provider that records every request, its own Tk test windows, and one Notepad file in a temporary directory. It types only into windows it creates, and it restores your clipboard's text afterwards. Do not use the keyboard while it runs. Close other Dictly instances first.
+`scripts/windows_e2e.py` (Python 3.10+, standard library only) drives a real `dictly.exe run` with synthesized global shortcuts. It uses a local mock provider that records every request, its own Tk test windows, and one Notepad file in a temporary directory (matching that window by PID or filename). It types only into windows it creates, and it restores your clipboard's text afterwards. Do not use the keyboard while it runs. Close other Dictly instances first.
 
 ```powershell
 # With a working microphone; --play makes it hear speech through the speakers.

@@ -122,6 +122,32 @@ class Provider:
         self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
 
 
+def find_notepad_window(pid, title_hint):
+    """Find the Notepad window for `pid` or whose title contains `title_hint`."""
+    found = []
+    EnumWindowsProc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def callback(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        class_buf = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, class_buf, len(class_buf))
+        if class_buf.value != "Notepad":
+            return True
+        owner = wt.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        title_len = user32.GetWindowTextLengthW(hwnd)
+        title_buf = ctypes.create_unicode_buffer(title_len + 1)
+        user32.GetWindowTextW(hwnd, title_buf, len(title_buf))
+        if owner.value == pid or title_hint in title_buf.value:
+            found.append(hwnd)
+            return False
+        return True
+
+    user32.EnumWindows(EnumWindowsProc(callback), 0)
+    return found[0] if found else 0
+
+
 def overlay_visible():
     hwnd = user32.FindWindowW("DictlyOverlay", None)
     return bool(hwnd) and bool(user32.IsWindowVisible(hwnd))
@@ -439,7 +465,7 @@ class Run:
         hwnd = 0
         for _ in range(50):
             time.sleep(0.2)
-            hwnd = user32.FindWindowW("Notepad", None)
+            hwnd = find_notepad_window(proc.pid, path.name)
             if hwnd:
                 break
         assert hwnd, "Notepad did not open"
