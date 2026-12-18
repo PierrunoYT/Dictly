@@ -235,13 +235,21 @@ impl Desktop {
     }
 
     /// Clears a prefilled saved key once the provider URL has another origin,
-    /// so the key is never sent to a provider it was not saved for.
+    /// so the key is never sent to a provider it was not saved for. Also clears
+    /// `remember_key` so switching providers does not opt into saving the new
+    /// provider's key without explicit consent.
     fn provider_changed(&mut self) {
+        let current = credential::origin(self.config.base_url.trim());
         if let Some(prefilled) = &self.prefilled_origin
-            && credential::origin(self.config.base_url.trim()).as_ref() != Some(prefilled)
+            && current.as_ref() != Some(prefilled)
         {
             self.api_key.clear();
             self.prefilled_origin = None;
+        }
+        if let Some(saved) = &self.saved_origin
+            && current.as_ref() != Some(saved)
+        {
+            self.remember_key = false;
         }
     }
 
@@ -272,6 +280,10 @@ impl Desktop {
             self.error = Some(format!("{error:#}"));
             return;
         }
+        self.config.base_url = config.base_url.clone();
+        self.config.transcription_model = config.transcription_model.clone();
+        self.config.cleanup_model = config.cleanup_model.clone();
+        self.language = config.language.clone().unwrap_or_default();
         let Some(origin) = credential::origin(&config.base_url) else {
             self.error = Some("base_url must be an HTTP or HTTPS URL".into());
             return;
@@ -295,7 +307,8 @@ impl Desktop {
                 Err(error) => problems.push(format!("{error:#}")),
             },
             (_, false) => {
-                if let Some(saved) = self.saved_origin.take()
+                if self.saved_origin.as_deref() == Some(origin.as_str())
+                    && let Some(saved) = self.saved_origin.take()
                     && let Err(error) = credential::delete(&saved)
                 {
                     problems.push(format!("{error:#}"));
@@ -567,7 +580,10 @@ impl eframe::App for Desktop {
 
                     ui.label(RichText::new("Audio is sent to your configured provider. AI cleanup also sends the transcript. Provider charges and privacy policies apply.").size(13.0).color(MUTED));
                     ui.label(RichText::new("Minimize this window to keep dictating. Closing it stops dictation. No tray icon or background autostart.").small().color(MUTED));
-                    if let Some(origin) = &self.saved_origin {
+                    let current_origin = credential::origin(self.config.base_url.trim());
+                    if let Some(origin) = &self.saved_origin
+                        && current_origin.as_deref() == Some(origin.as_str())
+                    {
                         ui.label(RichText::new(format!("An API key for {origin} is saved in the {}. Turn off \u{201c}Remember this key\u{201d} and enable dictation to remove it.", credential::STORE)).small().color(MUTED));
                     }
                     ui.label(RichText::new(&self.source).small().color(MUTED));
@@ -1131,6 +1147,62 @@ mod tests {
             "https://attacker.example/v1"
         );
         assert!(harness.state().api_key.is_empty());
+        assert!(!harness.state().remember_key);
+        // Switching away from the saved origin hides its removal hint and
+        // enabling for the new origin leaves the original saved_origin intact.
+        assert!(
+            harness
+                .query_by_label_contains("An API key for http://127.0.0.1:9 is saved")
+                .is_none()
+        );
+        harness
+            .get_by_role_and_label(Role::PasswordInput, "API key")
+            .click();
+        harness.run();
+        harness
+            .get_by_role_and_label(Role::PasswordInput, "API key")
+            .type_text("other-provider-key");
+        harness.run();
+        harness.get_by_label("Enable dictation").click();
+        wait_for(
+            &mut harness,
+            "Ready. Focus an editable text field before starting. Do not change fields until insertion finishes.",
+        );
+        assert_eq!(
+            harness.state().saved_origin.as_deref(),
+            Some("http://127.0.0.1:9")
+        );
+        harness.get_by_label("Disable dictation").click();
+        wait_for(&mut harness, "Enable dictation");
+    }
+
+    #[test]
+    fn enabling_syncs_trimmed_fields_back_to_the_window() {
+        let _exclusive = exclusive();
+        let config = Config {
+            base_url: " http://127.0.0.1:9/v1 ".into(),
+            transcription_model: " model-a ".into(),
+            cleanup_model: " model-b ".into(),
+            language: Some(" de ".into()),
+            api_key_env: String::new(),
+            ..Config::default()
+        };
+        let mut harness = Harness::builder()
+            .with_size(WINDOW)
+            .build_eframe(|cc| Desktop::new(Ok(config), None, None, Ok(None), &cc.egui_ctx));
+        harness.run();
+        dismiss_welcome(&mut harness);
+        harness.get_by_label("Enable dictation").click();
+        wait_for(
+            &mut harness,
+            "Ready. Focus an editable text field before starting. Do not change fields until insertion finishes.",
+        );
+        assert_eq!(harness.state().config.base_url, "http://127.0.0.1:9/v1");
+        assert_eq!(harness.state().config.transcription_model, "model-a");
+        assert_eq!(harness.state().config.cleanup_model, "model-b");
+        assert_eq!(harness.state().language, "de");
+        harness.get_by_label("Disable dictation").click();
+        wait_for(&mut harness, "Enable dictation");
     }
 
     #[test]
