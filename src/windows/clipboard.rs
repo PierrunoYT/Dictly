@@ -60,6 +60,7 @@ pub fn save() -> Result<Option<Saved>> {
     let _open = Open::new()?;
     let mut format = 0;
     let mut has_text = false;
+    let mut has_other_text = false;
     let mut has_locale = false;
     loop {
         // SAFETY: the clipboard is open.
@@ -68,12 +69,16 @@ pub fn save() -> Result<Option<Saved>> {
             0 => break,
             CF_UNICODETEXT => has_text = true,
             CF_LOCALE => has_locale = true,
-            CF_TEXT | CF_OEMTEXT => {}
+            CF_TEXT | CF_OEMTEXT => has_other_text = true,
             _ => return Ok(None),
         }
     }
     if !has_text {
-        return Ok(Some(Saved::Empty));
+        return if has_other_text || has_locale {
+            Ok(None)
+        } else {
+            Ok(Some(Saved::Empty))
+        };
     }
     // SAFETY: the clipboard owns the handles; each lock is released before closing.
     unsafe {
