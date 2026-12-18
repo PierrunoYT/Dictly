@@ -104,11 +104,20 @@ impl Capture {
             cpal::SampleFormat::F32 => {
                 build::<f32>(device, &config, &samples, &failed, &full, limit)
             }
+            cpal::SampleFormat::F64 => {
+                build::<f64>(device, &config, &samples, &failed, &full, limit)
+            }
             cpal::SampleFormat::I16 => {
                 build::<i16>(device, &config, &samples, &failed, &full, limit)
             }
+            cpal::SampleFormat::I32 => {
+                build::<i32>(device, &config, &samples, &failed, &full, limit)
+            }
             cpal::SampleFormat::U16 => {
                 build::<u16>(device, &config, &samples, &failed, &full, limit)
+            }
+            cpal::SampleFormat::U32 => {
+                build::<u32>(device, &config, &samples, &failed, &full, limit)
             }
             format => bail!("Unsupported microphone sample format: {format}"),
         }?;
@@ -186,7 +195,12 @@ fn candidate_configs(device: &cpal::Device) -> Vec<cpal::SupportedStreamConfig> 
                 range.channels() == 1
                     && matches!(
                         range.sample_format(),
-                        cpal::SampleFormat::F32 | cpal::SampleFormat::I16 | cpal::SampleFormat::U16
+                        cpal::SampleFormat::F32
+                            | cpal::SampleFormat::F64
+                            | cpal::SampleFormat::I16
+                            | cpal::SampleFormat::I32
+                            | cpal::SampleFormat::U16
+                            | cpal::SampleFormat::U32
                     )
                     && range.min_sample_rate().0 <= TARGET_RATE
                     && range.max_sample_rate().0 >= TARGET_RATE

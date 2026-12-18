@@ -129,7 +129,7 @@ This command uploads the file to the configured provider and may incur charges; 
 | `Dictly is already running` | Use the open Dictly window, or close it (or the console `run` session) first. |
 | `No microphone found` or `Microphone "…" is not connected` | Connect a microphone, click **Refresh**, and choose it or **System default**. `dictly devices` lists the names Windows offers; an empty list means Windows reports no active input device. |
 | No default microphone or access denied | Check desktop microphone permissions, device connection, and other apps holding the device. |
-| Unsupported microphone sample format | The capture path accepts float32, signed 16-bit, or unsigned 16-bit samples. Try another default device or its supported Windows format settings. |
+| Unsupported microphone sample format | The capture path accepts float32, float64, signed 16/32-bit, or unsigned 16/32-bit samples. Try another default device or its supported Windows format settings. |
 | Too short or no audible input | Speak for more than 200 ms; check mute, input level, and selected default microphone. |
 | `needs Accessibility access` (macOS) | Allow the app that started Dictly in System Settings › Privacy & Security › Accessibility, then enable dictation again. For the command line that app is your terminal. |
 | `needs an X11 session` (Linux) | Log out and choose an Xorg/X11 session at the login screen. |

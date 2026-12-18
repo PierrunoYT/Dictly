@@ -19,7 +19,7 @@ use crate::{
     pipeline::Pipeline,
     sound::{Cue, RATE, samples},
 };
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use std::{
@@ -149,6 +149,10 @@ fn play_blocking(cue: Cue) -> Result<()> {
         .context("No output device")?;
     let supported = device.default_output_config()?;
     let config: cpal::StreamConfig = supported.clone().into();
+    ensure!(
+        config.channels > 0 && config.sample_rate.0 > 0,
+        "Invalid output format"
+    );
     let rate = config.sample_rate.0 as usize;
     let tone = samples(cue);
     // Nearest-sample resampling is fine for short sine tones.
@@ -160,8 +164,11 @@ fn play_blocking(cue: Cue) -> Result<()> {
     let length = tone.len();
     let stream = match supported.sample_format() {
         cpal::SampleFormat::F32 => output::<f32>(&device, &config, tone)?,
+        cpal::SampleFormat::F64 => output::<f64>(&device, &config, tone)?,
         cpal::SampleFormat::I16 => output::<i16>(&device, &config, tone)?,
+        cpal::SampleFormat::I32 => output::<i32>(&device, &config, tone)?,
         cpal::SampleFormat::U16 => output::<u16>(&device, &config, tone)?,
+        cpal::SampleFormat::U32 => output::<u32>(&device, &config, tone)?,
         format => bail!("Unsupported output format {format}"),
     };
     stream.play()?;
