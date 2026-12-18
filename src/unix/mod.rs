@@ -131,6 +131,8 @@ impl Overlay {
     pub fn show(&self, _text: &str, _tone: Tone, _near: Option<Target>) {}
 
     pub fn hide(&self) {}
+
+    pub fn pump(&self) {}
 }
 
 /// Play a cue on the default output device without blocking the caller.

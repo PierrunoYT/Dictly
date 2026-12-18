@@ -141,6 +141,12 @@ impl Feedback {
         }
     }
 
+    fn pump(&self) {
+        if let Some(overlay) = &self.overlay {
+            overlay.pump();
+        }
+    }
+
     fn tick(&mut self) {
         if self.hide_at.is_some_and(|at| Instant::now() >= at) {
             self.hide();
@@ -282,19 +288,44 @@ pub fn run_controlled(
                 Shortcut::Recover if matches!(state, State::Idle) => {
                     if let Some(text) = &recovery {
                         if let Some(target) = Target::current() {
-                            match insert(text, target, stopped, config.insertion) {
-                                Ok(()) => {
+                            feedback.show("Inserting…", Tone::Working, Some(target), None);
+                            feedback.pump();
+                            match insert(text, target, stopped, config.insertion, &feedback) {
+                                Ok(restore_warning) => {
                                     recovery = None;
+                                    let tone = if restore_warning.is_some() {
+                                        Tone::Warning
+                                    } else {
+                                        Tone::Success
+                                    };
                                     feedback.show(
                                         "Inserted",
-                                        Tone::Success,
+                                        tone,
                                         Some(target),
-                                        Some(Duration::from_secs(1)),
+                                        Some(Duration::from_secs(if restore_warning.is_some() {
+                                            3
+                                        } else {
+                                            1
+                                        })),
                                     );
-                                    report("Retained text inserted.");
+                                    report(&format!(
+                                        "{}Retained text inserted.",
+                                        restore_warning.unwrap_or_default()
+                                    ));
                                 }
-                                Err(error) => report(&format!("Insertion failed: {error:#}")),
+                                Err(error) => {
+                                    feedback.cue(Cue::Error);
+                                    feedback.show(
+                                        &format!("Text retained · {KEYS}+V to insert"),
+                                        Tone::Warning,
+                                        Some(target),
+                                        Some(Duration::from_secs(4)),
+                                    );
+                                    report(&format!("Insertion failed: {error:#}"));
+                                }
                             }
+                        } else {
+                            report("Focus a text field in another application first.");
                         }
                     } else {
                         report("No retained transcript.");
@@ -366,18 +397,38 @@ pub fn run_controlled(
                         let insertion = if focus_changed {
                             Err(anyhow::anyhow!("Focus changed during dictation"))
                         } else {
-                            insert(&transcript.text, target, stopped, config.insertion)
+                            feedback.show("Inserting…", Tone::Working, Some(target), None);
+                            feedback.pump();
+                            insert(
+                                &transcript.text,
+                                target,
+                                stopped,
+                                config.insertion,
+                                &feedback,
+                            )
                         };
                         match insertion {
-                            Ok(()) => {
+                            Ok(restore_warning) => {
                                 recovery = None;
+                                let tone = if restore_warning.is_some() {
+                                    Tone::Warning
+                                } else {
+                                    Tone::Success
+                                };
                                 feedback.show(
                                     "Inserted",
-                                    Tone::Success,
+                                    tone,
                                     Some(target),
-                                    Some(Duration::from_secs(1)),
+                                    Some(Duration::from_secs(if restore_warning.is_some() {
+                                        3
+                                    } else {
+                                        1
+                                    })),
                                 );
-                                report(&format!("{warning}Inserted. Ready."));
+                                report(&format!(
+                                    "{warning}{}Inserted. Ready.",
+                                    restore_warning.unwrap_or_default()
+                                ));
                             }
                             Err(error) => {
                                 recovery = Some(transcript.text);
@@ -461,7 +512,13 @@ fn finish_recording(
     }
 }
 
-fn insert(text: &str, target: Target, stopped: &AtomicBool, method: Insertion) -> Result<()> {
+fn insert(
+    text: &str,
+    target: Target,
+    stopped: &AtomicBool,
+    method: Insertion,
+    feedback: &Feedback,
+) -> Result<Option<String>> {
     // Let the user release the shortcut before synthesizing ordinary text.
     let started = Instant::now();
     loop {
@@ -478,6 +535,7 @@ fn insert(text: &str, target: Target, stopped: &AtomicBool, method: Insertion) -
             started.elapsed() < Duration::from_secs(2),
             "Release the shortcut keys before insertion"
         );
+        feedback.pump();
         thread::sleep(Duration::from_millis(10));
     }
     let text = insertion_text(text)?;
@@ -510,12 +568,18 @@ fn insert(text: &str, target: Target, stopped: &AtomicBool, method: Insertion) -
             bail!("Insertion stopped after {typed} of {total} characters: {reason}");
         }
         platform::type_char(c)?;
+        feedback.pump();
         thread::sleep(TYPING_INTERVAL);
     }
-    Ok(())
+    Ok(None)
 }
 
-fn paste(text: &str, target: Target, stopped: &AtomicBool, saved: clipboard::Saved) -> Result<()> {
+fn paste(
+    text: &str,
+    target: Target,
+    stopped: &AtomicBool,
+    saved: clipboard::Saved,
+) -> Result<Option<String>> {
     clipboard::set(text, true)?;
     let pasted = if stopped.load(Ordering::Acquire) || Target::current() != Some(target) {
         Err(anyhow::anyhow!("Target field changed; insertion skipped"))
@@ -527,8 +591,9 @@ fn paste(text: &str, target: Target, stopped: &AtomicBool, saved: clipboard::Sav
     }
     let restored = clipboard::restore(saved);
     pasted?;
-    restored
-        .map_err(|error| error.context("Text was pasted, but the clipboard could not be restored"))
+    Ok(restored.err().map(|error| {
+        format!("Text was pasted, but the clipboard could not be restored ({error:#}). ")
+    }))
 }
 
 /// Prepare provider-controlled text for insertion. Line endings become `\n`,

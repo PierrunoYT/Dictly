@@ -33,11 +33,11 @@ use windows_sys::Win32::{
     System::LibraryLoader::GetModuleHandleW,
     UI::HiDpi::GetDpiForWindow,
     UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, HWND_TOPMOST, KillTimer,
-        LWA_ALPHA, RegisterClassW, SW_HIDE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW,
-        SetLayeredWindowAttributes, SetTimer, SetWindowPos, ShowWindow, WM_PAINT, WM_TIMER,
-        WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
+        HWND_TOPMOST, KillTimer, LWA_ALPHA, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SW_HIDE,
+        SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer,
+        SetWindowPos, ShowWindow, WM_PAINT, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     },
 };
 
@@ -197,6 +197,18 @@ impl Overlay {
         unsafe {
             KillTimer(self.0, ANIMATION);
             ShowWindow(self.0, SW_HIDE);
+        }
+    }
+
+    /// Pump pending messages for the overlay window only, leaving queued
+    /// hotkeys untouched while text is typed synchronously.
+    pub fn pump(&self) {
+        // SAFETY: message is plain data; hwnd limits retrieval to this overlay.
+        unsafe {
+            let mut message: MSG = zeroed();
+            while PeekMessageW(&mut message, self.0, 0, 0, PM_REMOVE) != 0 {
+                DispatchMessageW(&message);
+            }
         }
     }
 }
