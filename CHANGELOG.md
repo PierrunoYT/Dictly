@@ -71,6 +71,7 @@ User-visible changes to Dictly. Versions match `Cargo.toml`. Local build entries
 - A `config.toml` saved as UTF-16 (PowerShell 5's `>` default) is reported as UTF-16 instead of as a confusing TOML parse error. UTF-8 files with a byte-order mark load.
 - Saving settings writes a temporary file and renames it over `config.toml`, so an interrupted save no longer leaves a truncated file.
 - CLI API keys read from the environment are trimmed like keys typed in the window. A trailing space or line break previously produced a confusing authentication failure.
+- API keys or Vercel AI Gateway model names containing invalid HTTP header characters (such as pasted non-ASCII dashes or newlines) now return an error instead of panicking, and `Pipeline::with_api_key` trims surrounding whitespace. Canceling a dictation during a retry backoff now stops immediately instead of waiting out the full delay.
 
 On 2026-10-16, 12 contract tests and 2 Windows unit tests passed, along with strict Clippy with and without `test-audio`. The end-to-end harness passed 13 scenarios against the release executable: hold-to-talk, tap-to-toggle, both cancel paths, a provider error, focus change with recovery, held modifiers, second instance, Notepad typing, Notepad pasting, clipboard restore, the recording limit, and one live OpenAI dictation with cleanup. Recorded TTS audio replaced the microphone because the test machine had no connected input device, so live microphone capture remains unverified.
 

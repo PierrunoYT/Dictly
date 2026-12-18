@@ -497,6 +497,7 @@ fn cancellation_stops_retries_and_cleanup_after_the_request_in_flight() {
                 "A retry or cleanup request was sent after cancellation"
             );
         });
+        let started = Instant::now();
         let result =
             Pipeline::new(config)
                 .unwrap()
@@ -505,9 +506,56 @@ fn cancellation_stops_retries_and_cleanup_after_the_request_in_flight() {
             assert_eq!(result.unwrap().text, "Raw transcript.");
         } else {
             assert!(result.is_err());
+            assert!(started.elapsed() < Duration::from_millis(900));
         }
         worker.join().unwrap();
     }
+}
+
+#[test]
+fn invalid_header_characters_return_errors_instead_of_panicking() {
+    let config = Config {
+        base_url: "http://127.0.0.1:9/v1".into(),
+        ..Config::default()
+    };
+    for bad_key in ["sk-test\u{2013}dash", "sk-test\nnext"] {
+        assert!(Pipeline::with_api_key(config.clone(), Some(bad_key.into())).is_err());
+    }
+    let vercel = Config {
+        base_url: "https://ai-gateway.vercel.sh/v1".into(),
+        transcription_model: "openai/bad\nmodel".into(),
+        ..Config::default()
+    };
+    let pipeline = Pipeline::with_api_key(vercel, Some("vck-valid".into())).unwrap();
+    assert!(pipeline.transcribe(wav(), "voice.wav").is_err());
+}
+
+#[test]
+fn with_api_key_trims_surrounding_whitespace() {
+    let server = Server::http("127.0.0.1:0").unwrap();
+    let config = Config {
+        base_url: format!("http://{}/v1", server.server_addr()),
+        ..Config::default()
+    };
+    let worker = thread::spawn(move || {
+        let request = server
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .unwrap();
+        assert!(request.headers().iter().any(|header| {
+            header.field.equiv("Authorization")
+                && header.value.as_str() == "Bearer trimmed-session-key"
+        }));
+        request
+            .respond(Response::from_string(r#"{"text":"Trimmed session."}"#))
+            .unwrap();
+    });
+    let result = Pipeline::with_api_key(config, Some("  trimmed-session-key \r\n".into()))
+        .unwrap()
+        .transcribe(wav(), "voice.wav")
+        .unwrap();
+    assert_eq!(result.text, "Trimmed session.");
+    worker.join().unwrap();
 }
 
 #[test]
