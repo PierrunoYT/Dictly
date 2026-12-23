@@ -44,6 +44,7 @@ User-visible changes to Dictly. Versions match `Cargo.toml`. Local build entries
 - Minimize keeps dictation enabled; disabling or closing releases shortcuts and discards pending insertion and retained text. Dictly's own settings window is excluded from dictation targets.
 - Renamed the app to SpeakCraft; the Rust package and executable are now `speakcraft` and `speakcraft.exe` on Windows. Existing configuration files, environment-variable names, and dictation shortcuts remain compatible. Update launch commands to the new executable path.
 - Reorganized the README around Windows quick start, features, build instructions, and links to detailed documentation.
+- The README now follows the same layout as the other Pierruno apps, with badges, quick links, a platform comparison, and separate status and development sections.
 - Documented the difference between the original archive and the local Dictly build, upgrade steps, file-transcription usage, and unchanged configuration behavior.
 - Made the MVP status, API costs, cloud data flow, and unverified Windows desktop behavior explicit.
 - Capture now requests 16 kHz mono when the microphone offers it, falling back to the device default sample rate otherwise (downmixed to mono and downsampled when above 16 kHz). Echo cancellation, noise suppression, and auto gain remain at the Windows defaults.
